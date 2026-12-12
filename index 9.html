@@ -1,0 +1,1510 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Интерактивная доска</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      overscroll-behavior: none;
+      touch-action: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: #f8fafc;
+      color: #1e293b;
+      transition: background-color 0.2s;
+    }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      touch-action: none;
+      cursor: crosshair;
+    }
+
+    /* Верхняя панель с вкладками */
+    .panel-wrapper {
+      position: fixed;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      max-width: 96vw;
+      touch-action: auto;
+    }
+    .tab-header {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      padding: 4px;
+      border-radius: 12px;
+      box-shadow: 0 2px 12px rgba(15, 23, 42, 0.1);
+      border: 1px solid #e2e8f0;
+    }
+    .tab-btn {
+      background: transparent;
+      border: none;
+      border-radius: 8px;
+      padding: 6px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #64748b;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s;
+      touch-action: manipulation;
+    }
+    .tab-btn:hover {
+      color: #0f172a;
+      background: #f1f5f9;
+    }
+    .tab-btn.active {
+      background: #2563eb;
+      color: #ffffff;
+      box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
+    }
+    .collapse-btn {
+      background: transparent;
+      border: none;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #64748b;
+      cursor: pointer;
+      margin-left: 2px;
+      touch-action: manipulation;
+    }
+    .collapse-btn:hover {
+      background: #f1f5f9;
+      color: #0f172a;
+    }
+
+    .toolbar-body {
+      margin-top: 6px;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      padding: 8px 12px;
+      border-radius: 14px;
+      box-shadow: 0 6px 24px rgba(15, 23, 42, 0.12);
+      border: 1px solid #e2e8f0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .toolbar-body.hidden {
+      display: none;
+    }
+    .tab-content {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .tab-content.active {
+      display: flex;
+    }
+
+    .tool-group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding-right: 8px;
+      border-right: 1px solid #e2e8f0;
+      flex-wrap: wrap;
+    }
+    .tool-group:last-child {
+      padding-right: 0;
+      border-right: none;
+    }
+    .group-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #94a3b8;
+      margin-right: 4px;
+    }
+
+    button.action-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 13px;
+      font-weight: 500;
+      color: #334155;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+      touch-action: manipulation;
+    }
+    button.action-btn:hover {
+      background: #f1f5f9;
+      color: #0f172a;
+    }
+    button.action-btn.active {
+      background: #eff6ff;
+      color: #2563eb;
+      border-color: #bfdbfe;
+      font-weight: 600;
+    }
+    button.action-btn.danger:hover {
+      background: #fef2f2;
+      color: #dc2626;
+    }
+
+    /* Кнопки выбора темы доски */
+    .theme-choice {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: 8px;
+      border: 1.5px solid #e2e8f0;
+      background: #ffffff;
+      font-size: 13px;
+      font-weight: 500;
+      color: #334155;
+      cursor: pointer;
+      transition: all 0.15s;
+      touch-action: manipulation;
+    }
+    .theme-choice:hover {
+      border-color: #94a3b8;
+    }
+    .theme-choice.active {
+      border-color: #2563eb;
+      background: #eff6ff;
+      color: #1d4ed8;
+      font-weight: 600;
+    }
+    .theme-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 1px solid rgba(0, 0, 0, 0.25);
+      display: inline-block;
+    }
+
+    /* Быстрая палитра цветов */
+    .swatch {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: 2px solid #cbd5e1;
+      cursor: pointer;
+      padding: 0;
+      transition: transform 0.12s;
+      touch-action: manipulation;
+    }
+    .swatch:hover {
+      transform: scale(1.12);
+    }
+    .swatch.active {
+      border-color: #2563eb;
+      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.3);
+      transform: scale(1.1);
+    }
+
+    input[type="color"] {
+      width: 28px;
+      height: 28px;
+      border: none;
+      border-radius: 8px;
+      background: none;
+      cursor: pointer;
+      padding: 0;
+    }
+    input[type="range"] {
+      width: 70px;
+      cursor: pointer;
+      accent-color: #2563eb;
+    }
+
+    /* Плавающая мини-панель для выделенных объектов */
+    .selection-bar {
+      position: fixed;
+      display: none;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.97);
+      padding: 5px 10px;
+      border-radius: 10px;
+      border: 1px solid #bfdbfe;
+      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.18);
+      z-index: 150;
+      touch-action: auto;
+    }
+    .selection-bar span {
+      font-size: 12px;
+      font-weight: 600;
+      color: #2563eb;
+      margin-right: 2px;
+    }
+
+    .zoom-controls {
+      position: fixed;
+      bottom: 16px;
+      right: 16px;
+      display: flex;
+      align-items: center;
+      background: rgba(255, 255, 255, 0.95);
+      padding: 5px 9px;
+      border-radius: 12px;
+      border: 1px solid #e2e8f0;
+      gap: 4px;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.1);
+      z-index: 100;
+      touch-action: auto;
+    }
+    #zoom-label {
+      font-size: 13px;
+      font-weight: 600;
+      min-width: 44px;
+      text-align: center;
+      color: #334155;
+    }
+    #text-input {
+      position: fixed;
+      display: none;
+      background: rgba(255, 255, 255, 0.15);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      border: 2px dashed #2563eb;
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-family: inherit;
+      outline: none;
+      z-index: 200;
+      min-width: 120px;
+      user-select: text;
+      -webkit-user-select: text;
+      touch-action: auto;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="panel-wrapper">
+    <!-- Переключатель вкладок -->
+    <div class="tab-header">
+      <button type="button" class="tab-btn active" id="tab-btn-tools" data-tab="tools">✏️ Инструменты</button>
+      <button type="button" class="tab-btn" id="tab-btn-settings" data-tab="settings">⚙️ Настройки доски</button>
+      <button type="button" class="collapse-btn" id="btn-collapse" title="Свернуть/развернуть панель">▲</button>
+    </div>
+
+    <div class="toolbar-body" id="toolbar-body">
+      <!-- ВКЛАДКА 1: ИНСТРУМЕНТЫ -->
+      <div class="tab-content active" id="tab-tools">
+        <div class="tool-group">
+          <button type="button" class="action-btn" id="tool-select" title="Выделить и переместить записи">🖱️ Курсор</button>
+          <button type="button" class="action-btn" id="tool-hand" title="Перемещение по доске">✋ Рука</button>
+          <button type="button" class="action-btn active" id="tool-pen" title="Ручка">✏️ Ручка</button>
+          <button type="button" class="action-btn" id="tool-eraser" title="Ластик">🧽 Ластик</button>
+          <button type="button" class="action-btn" id="tool-text" title="Текст">🔤 Текст</button>
+        </div>
+        <div class="tool-group">
+          <button type="button" class="action-btn" id="tool-line" title="Линия">📏 Линия</button>
+          <button type="button" class="action-btn" id="tool-arrow" title="Стрелка">➡️ Стрелка</button>
+          <button type="button" class="action-btn" id="tool-rect" title="Прямоугольник">⬜ Квадрат</button>
+          <button type="button" class="action-btn" id="tool-circle" title="Круг">⭕ Круг</button>
+        </div>
+        <div class="tool-group">
+          <button type="button" class="swatch active" data-color="#1e293b" style="background:#1e293b;" title="Чёрный"></button>
+          <button type="button" class="swatch" data-color="#ffffff" style="background:#ffffff;" title="Белый мел"></button>
+          <button type="button" class="swatch" data-color="#ef4444" style="background:#ef4444;" title="Красный"></button>
+          <button type="button" class="swatch" data-color="#2563eb" style="background:#2563eb;" title="Синий"></button>
+          <button type="button" class="swatch" data-color="#16a34a" style="background:#16a34a;" title="Зелёный"></button>
+          <button type="button" class="swatch" data-color="#eab308" style="background:#eab308;" title="Жёлтый"></button>
+          <input type="color" id="color-picker" value="#1e293b" title="Свой цвет">
+          <input type="range" id="size-picker" min="2" max="24" value="3" title="Толщина линии">
+        </div>
+        <div class="tool-group">
+          <button type="button" class="action-btn" id="btn-undo" title="Отменить последнее действие">↩️ Назад</button>
+        </div>
+      </div>
+
+      <!-- ВКЛАДКА 2: НАСТРОЙКИ ДОСКИ -->
+      <div class="tab-content" id="tab-settings">
+        <div class="tool-group">
+          <span class="group-label">Цвет доски:</span>
+          <button type="button" class="theme-choice active" id="theme-white">
+            <span class="theme-dot" style="background:#f8fafc;"></span> Белая
+          </button>
+          <button type="button" class="theme-choice" id="theme-green">
+            <span class="theme-dot" style="background:#1b4332;"></span> Зелёная
+          </button>
+          <button type="button" class="theme-choice" id="theme-black">
+            <span class="theme-dot" style="background:#121212;"></span> Чёрная
+          </button>
+        </div>
+
+        <div class="tool-group">
+          <span class="group-label">Предмет:</span>
+          <button type="button" class="action-btn active" id="subj-free" title="Точечная сетка">🎨 Свободный</button>
+          <button type="button" class="action-btn" id="subj-math" title="Клетка для математики и физики">📐 Математика / Физика</button>
+          <button type="button" class="action-btn" id="subj-lang" title="Широкая линейка для русского и языков">🇷🇺 Русский / Языки</button>
+          <button type="button" class="action-btn" id="subj-music" title="Нотный стан">🎵 Музыка</button>
+        </div>
+
+        <div class="tool-group">
+          <button type="button" class="action-btn" id="btn-add-axes" title="Добавить координатную плоскость X/Y в центр экрана">➕ Оси X/Y</button>
+          <button type="button" class="action-btn active" id="btn-grid" title="Показать или скрыть разметку">🌐 Разметка</button>
+          <button type="button" class="action-btn" id="btn-save" title="Сохранить как картинку">💾 PNG</button>
+          <button type="button" class="action-btn" id="btn-fullscreen" title="Во весь экран">⛶ Экран</button>
+          <button type="button" class="action-btn danger" id="btn-clear" title="Очистить всю доску">🗑️ Очистить</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Мини-панель действий над выделенными записями -->
+  <div class="selection-bar" id="selection-bar">
+    <span id="selection-count">Выбрано: 1</span>
+    <button type="button" class="action-btn" id="btn-duplicate-sel" title="Дублировать">📄 Копия</button>
+    <button type="button" class="action-btn danger" id="btn-delete-sel" title="Удалить выделенное">🗑️ Удалить</button>
+  </div>
+
+  <div class="zoom-controls">
+    <button type="button" class="action-btn" id="zoom-out" title="Отдалить">➖</button>
+    <span id="zoom-label">100%</span>
+    <button type="button" class="action-btn" id="zoom-in" title="Приблизить">➕</button>
+    <button type="button" class="action-btn" id="zoom-reset" title="Сбросить масштаб">100%</button>
+  </div>
+
+  <input type="text" id="text-input" placeholder="Введите текст...">
+  <canvas id="board"></canvas>
+
+  <script>
+    const canvas = document.getElementById('board');
+    const ctx = canvas.getContext('2d');
+    const textInput = document.getElementById('text-input');
+    const zoomLabel = document.getElementById('zoom-label');
+    const colorPicker = document.getElementById('color-picker');
+    const selectionBar = document.getElementById('selection-bar');
+    const selectionCount = document.getElementById('selection-count');
+
+    const THEMES = {
+      white: {
+        bg: '#f8fafc',
+        gridLine: 'rgba(100, 116, 139, 0.35)',
+        gridDot: 'rgba(100, 116, 139, 0.5)',
+        defaultStroke: '#1e293b'
+      },
+      green: {
+        bg: '#1b4332',
+        gridLine: 'rgba(255, 255, 255, 0.38)',
+        gridDot: 'rgba(255, 255, 255, 0.48)',
+        defaultStroke: '#ffffff'
+      },
+      black: {
+        bg: '#121212',
+        gridLine: 'rgba(255, 255, 255, 0.36)',
+        gridDot: 'rgba(255, 255, 255, 0.46)',
+        defaultStroke: '#ffffff'
+      }
+    };
+
+    const VALID_SUBJECTS = ['free', 'math', 'lang', 'music'];
+
+    let currentTheme = 'white';
+    let currentSubject = 'free';
+    let elements = [];
+    let currentElement = null;
+    let tool = 'pen';
+    let color = THEMES.white.defaultStroke;
+    let lineWidth = 3;
+    let showGrid = true;
+
+    // Состояние инструмента выделения («Курсор»)
+    let selectedIndices = new Set();
+    let selectMode = 'none'; // 'none' | 'moving' | 'marquee'
+    let selectStartWorld = { x: 0, y: 0 };
+    let selectLastWorld = { x: 0, y: 0 };
+    let marqueeRect = null;
+    let selectionMoved = false;
+
+    let camera = { x: 0, y: 0, zoom: 1 };
+    let isDragging = false;
+    let activePointerId = null;
+    let dragStart = { x: 0, y: 0 };
+    let textPos = { x: 0, y: 0 };
+    let rafPending = false;
+
+    const activePointers = new Map();
+    let lastPinchDist = null;
+
+    // Управление вкладками и сворачиванием
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.tab;
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('tab-' + target).classList.add('active');
+
+        const body = document.getElementById('toolbar-body');
+        if (body.classList.contains('hidden')) {
+          body.classList.remove('hidden');
+          document.getElementById('btn-collapse').textContent = '▲';
+        }
+      });
+    });
+
+    document.getElementById('btn-collapse').addEventListener('click', (e) => {
+      const body = document.getElementById('toolbar-body');
+      const isHidden = body.classList.toggle('hidden');
+      e.currentTarget.textContent = isHidden ? '▼' : '▲';
+    });
+
+    function setColor(newColor) {
+      color = newColor;
+      colorPicker.value = newColor;
+      document.querySelectorAll('.swatch').forEach(s => {
+        s.classList.toggle('active', s.dataset.color.toLowerCase() === newColor.toLowerCase());
+      });
+
+      // Если есть выделенные элементы, перекрашиваем их сразу
+      if (selectedIndices.size > 0) {
+        selectedIndices.forEach(idx => {
+          if (elements[idx]) elements[idx].color = newColor;
+        });
+        saveToStorage();
+        render();
+      }
+    }
+
+    document.querySelectorAll('.swatch').forEach(swatch => {
+      swatch.addEventListener('click', () => setColor(swatch.dataset.color));
+    });
+
+    function updateGridButtonUI() {
+      const gridBtn = document.getElementById('btn-grid');
+      if (gridBtn) {
+        gridBtn.classList.toggle('active', showGrid);
+      }
+    }
+
+    function loadFromStorage() {
+      try {
+        const saved = localStorage.getItem('interactive_board_v2');
+        if (saved) elements = JSON.parse(saved);
+
+        const savedTheme = localStorage.getItem('interactive_board_theme');
+        if (savedTheme && THEMES[savedTheme]) {
+          applyTheme(savedTheme, false);
+        } else {
+          applyTheme('white', false);
+        }
+
+        const savedSubject = localStorage.getItem('interactive_board_subject');
+        if (savedSubject && VALID_SUBJECTS.includes(savedSubject)) {
+          applySubject(savedSubject, false);
+        } else {
+          applySubject('free', false);
+        }
+
+        const savedGrid = localStorage.getItem('interactive_board_grid');
+        if (savedGrid !== null) {
+          showGrid = savedGrid === 'true';
+        }
+        updateGridButtonUI();
+      } catch (e) {
+        elements = [];
+      }
+    }
+
+    function saveToStorage() {
+      try {
+        localStorage.setItem('interactive_board_v2', JSON.stringify(elements));
+      } catch (e) {}
+    }
+
+    function applyTheme(themeName, save = true) {
+      if (!THEMES[themeName]) return;
+      const prevTheme = THEMES[currentTheme] || THEMES.white;
+      currentTheme = themeName;
+      const nextTheme = THEMES[themeName];
+
+      document.body.style.backgroundColor = nextTheme.bg;
+
+      document.querySelectorAll('.theme-choice').forEach(btn => btn.classList.remove('active'));
+      const activeBtn = document.getElementById('theme-' + themeName);
+      if (activeBtn) activeBtn.classList.add('active');
+
+      if (color.toLowerCase() === prevTheme.defaultStroke.toLowerCase() && selectedIndices.size === 0) {
+        setColor(nextTheme.defaultStroke);
+      }
+
+      if (save) {
+        try {
+          localStorage.setItem('interactive_board_theme', themeName);
+        } catch (e) {}
+      }
+
+      render();
+    }
+
+    function applySubject(subjName, save = true) {
+      if (!VALID_SUBJECTS.includes(subjName)) return;
+      currentSubject = subjName;
+
+      if (!showGrid) {
+        showGrid = true;
+        updateGridButtonUI();
+        try {
+          localStorage.setItem('interactive_board_grid', 'true');
+        } catch (e) {}
+      }
+
+      document.querySelectorAll('button[id^="subj-"]').forEach(btn => btn.classList.remove('active'));
+      const activeBtn = document.getElementById('subj-' + subjName);
+      if (activeBtn) activeBtn.classList.add('active');
+
+      if (save) {
+        try {
+          localStorage.setItem('interactive_board_subject', subjName);
+        } catch (e) {}
+      }
+
+      render();
+    }
+
+    function resizeCanvas() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      canvas.style.width = w + 'px';
+      canvas.style.height = h + 'px';
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      render();
+    }
+
+    function screenToWorld(sx, sy) {
+      return {
+        x: (sx - camera.x) / camera.zoom,
+        y: (sy - camera.y) / camera.zoom
+      };
+    }
+
+    function worldToScreen(wx, wy) {
+      return {
+        x: wx * camera.zoom + camera.x,
+        y: wy * camera.zoom + camera.y
+      };
+    }
+
+    // Вычисление ограничивающей рамки элемента в мировых координатах
+    function getElementBounds(el) {
+      const pad = Math.max(6, (el.lineWidth || 3) / 2 + 4);
+      if (el.type === 'pen') {
+        if (!el.points || el.points.length === 0) return { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const p of el.points) {
+          if (p.x < minX) minX = p.x;
+          if (p.y < minY) minY = p.y;
+          if (p.x > maxX) maxX = p.x;
+          if (p.y > maxY) maxY = p.y;
+        }
+        return { minX: minX - pad, minY: minY - pad, maxX: maxX + pad, maxY: maxY + pad };
+      } else if (el.type === 'text') {
+        const fontSize = Math.max(16, (el.lineWidth || 3) * 5);
+        ctx.save();
+        ctx.font = `500 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+        const width = ctx.measureText(el.text || '').width;
+        ctx.restore();
+        return {
+          minX: el.x - 6,
+          minY: el.y - 4,
+          maxX: el.x + Math.max(width, 20) + 6,
+          maxY: el.y + fontSize * 1.2 + 4
+        };
+      } else {
+        return {
+          minX: Math.min(el.x1, el.x2) - pad,
+          minY: Math.min(el.y1, el.y2) - pad,
+          maxX: Math.max(el.x1, el.x2) + pad,
+          maxY: Math.max(el.y1, el.y2) + pad
+        };
+      }
+    }
+
+    function getSelectionBounds() {
+      if (selectedIndices.size === 0) return null;
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      selectedIndices.forEach(idx => {
+        const el = elements[idx];
+        if (!el) return;
+        const b = getElementBounds(el);
+        if (b.minX < minX) minX = b.minX;
+        if (b.minY < minY) minY = b.minY;
+        if (b.maxX > maxX) maxX = b.maxX;
+        if (b.maxY > maxY) maxY = b.maxY;
+      });
+      if (!isFinite(minX)) return null;
+      return { minX, minY, maxX, maxY };
+    }
+
+    function isPointInElement(wx, wy, el) {
+      const tol = Math.max(10, 12 / camera.zoom);
+      if (el.type === 'pen') {
+        return el.points.some(p => Math.hypot(p.x - wx, p.y - wy) <= tol + (el.lineWidth || 3) / 2);
+      } else if (el.type === 'text') {
+        const b = getElementBounds(el);
+        return wx >= b.minX - 4 && wx <= b.maxX + 4 && wy >= b.minY - 4 && wy <= b.maxY + 4;
+      } else if (el.type === 'line' || el.type === 'arrow') {
+        // Расстояние от точки до отрезка
+        const dx = el.x2 - el.x1;
+        const dy = el.y2 - el.y1;
+        const lenSq = dx * dx + dy * dy;
+        if (lenSq === 0) return Math.hypot(wx - el.x1, wy - el.y1) <= tol;
+        let t = ((wx - el.x1) * dx + (wy - el.y1) * dy) / lenSq;
+        t = Math.max(0, Math.min(1, t));
+        const projX = el.x1 + t * dx;
+        const projY = el.y1 + t * dy;
+        return Math.hypot(wx - projX, wy - projY) <= tol + (el.lineWidth || 3) / 2;
+      } else {
+        const b = getElementBounds(el);
+        return wx >= b.minX && wx <= b.maxX && wy >= b.minY && wy <= b.maxY;
+      }
+    }
+
+    function moveSelectedElements(dx, dy) {
+      selectedIndices.forEach(idx => {
+        const el = elements[idx];
+        if (!el) return;
+        if (el.type === 'pen') {
+          for (let i = 0; i < el.points.length; i++) {
+            el.points[i].x += dx;
+            el.points[i].y += dy;
+          }
+        } else if (el.type === 'text') {
+          el.x += dx;
+          el.y += dy;
+        } else {
+          el.x1 += dx;
+          el.y1 += dy;
+          el.x2 += dx;
+          el.y2 += dy;
+        }
+      });
+    }
+
+    function updateSelectionBar() {
+      if (selectedIndices.size === 0 || tool !== 'select') {
+        selectionBar.style.display = 'none';
+        return;
+      }
+      const b = getSelectionBounds();
+      if (!b) {
+        selectionBar.style.display = 'none';
+        return;
+      }
+      selectionCount.textContent = 'Выбрано: ' + selectedIndices.size;
+      selectionBar.style.display = 'flex';
+
+      const topLeft = worldToScreen(b.minX, b.minY);
+      const bottomRight = worldToScreen(b.maxX, b.maxY);
+      const barW = selectionBar.offsetWidth || 190;
+      const barH = selectionBar.offsetHeight || 38;
+
+      let left = (topLeft.x + bottomRight.x) / 2 - barW / 2;
+      left = Math.max(10, Math.min(window.innerWidth - barW - 10, left));
+
+      let top = bottomRight.y + 10;
+      if (top + barH > window.innerHeight - 65) {
+        top = Math.max(70, topLeft.y - barH - 10);
+      }
+
+      selectionBar.style.left = left + 'px';
+      selectionBar.style.top = top + 'px';
+    }
+
+    function clearSelection() {
+      selectedIndices.clear();
+      marqueeRect = null;
+      updateSelectionBar();
+    }
+
+    function drawBackgroundPattern() {
+      if (!showGrid) return;
+
+      const viewW = window.innerWidth;
+      const viewH = window.innerHeight;
+      const theme = THEMES[currentTheme] || THEMES.white;
+
+      ctx.save();
+
+      if (currentSubject === 'math') {
+        let step = 32;
+        while (step * camera.zoom < 14) step *= 2;
+        while (step * camera.zoom > 80) step /= 2;
+
+        const startX = Math.floor(-camera.x / camera.zoom / step) * step;
+        const startY = Math.floor(-camera.y / camera.zoom / step) * step;
+        const endX = startX + viewW / camera.zoom + step * 2;
+        const endY = startY + viewH / camera.zoom + step * 2;
+
+        ctx.beginPath();
+        ctx.strokeStyle = theme.gridLine;
+        ctx.lineWidth = Math.max(1, 1.15 / camera.zoom);
+
+        for (let x = startX; x <= endX; x += step) {
+          ctx.moveTo(x, startY);
+          ctx.lineTo(x, endY);
+        }
+        for (let y = startY; y <= endY; y += step) {
+          ctx.moveTo(startX, y);
+          ctx.lineTo(endX, y);
+        }
+        ctx.stroke();
+
+      } else if (currentSubject === 'lang') {
+        let step = 44;
+        while (step * camera.zoom < 20) step *= 2;
+        while (step * camera.zoom > 110) step /= 2;
+
+        const startX = -camera.x / camera.zoom - 50;
+        const endX = startX + viewW / camera.zoom + 100;
+        const startY = Math.floor(-camera.y / camera.zoom / step) * step;
+        const endY = startY + viewH / camera.zoom + step * 2;
+
+        ctx.beginPath();
+        ctx.strokeStyle = theme.gridLine;
+        ctx.lineWidth = Math.max(1.2, 1.35 / camera.zoom);
+
+        for (let y = startY; y <= endY; y += step) {
+          ctx.moveTo(startX, y);
+          ctx.lineTo(endX, y);
+        }
+        ctx.stroke();
+
+      } else if (currentSubject === 'music') {
+        const lineGap = 14;
+        const staffBlock = 130;
+        const startX = -camera.x / camera.zoom - 50;
+        const endX = startX + viewW / camera.zoom + 100;
+        const startY = Math.floor(-camera.y / camera.zoom / staffBlock) * staffBlock;
+        const endY = startY + viewH / camera.zoom + staffBlock * 2;
+
+        ctx.beginPath();
+        ctx.strokeStyle = theme.gridLine;
+        ctx.lineWidth = Math.max(1.1, 1.25 / camera.zoom);
+
+        for (let baseY = startY; baseY <= endY; baseY += staffBlock) {
+          for (let i = 0; i < 5; i++) {
+            const y = baseY + i * lineGap;
+            ctx.moveTo(startX, y);
+            ctx.lineTo(endX, y);
+          }
+        }
+        ctx.stroke();
+
+      } else {
+        let step = 40;
+        while (step * camera.zoom < 18) step *= 2;
+        while (step * camera.zoom > 90) step /= 2;
+
+        const startX = Math.floor(-camera.x / camera.zoom / step) * step;
+        const startY = Math.floor(-camera.y / camera.zoom / step) * step;
+        const endX = startX + viewW / camera.zoom + step * 2;
+        const endY = startY + viewH / camera.zoom + step * 2;
+
+        ctx.fillStyle = theme.gridDot;
+        const dotSize = Math.max(2, 2.4 / camera.zoom);
+
+        for (let x = startX; x <= endX; x += step) {
+          for (let y = startY; y <= endY; y += step) {
+            ctx.fillRect(x - dotSize / 2, y - dotSize / 2, dotSize, dotSize);
+          }
+        }
+      }
+
+      ctx.restore();
+    }
+
+    function drawArrow(fromX, fromY, toX, toY, width) {
+      const headLen = Math.max(12, width * 3.5);
+      const angle = Math.atan2(toY - fromY, toX - fromX);
+
+      ctx.beginPath();
+      ctx.moveTo(fromX, fromY);
+      ctx.lineTo(toX, toY);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(toX, toY);
+      ctx.lineTo(
+        toX - headLen * Math.cos(angle - Math.PI / 6),
+        toY - headLen * Math.sin(angle - Math.PI / 6)
+      );
+      ctx.lineTo(
+        toX - headLen * Math.cos(angle + Math.PI / 6),
+        toY - headLen * Math.sin(angle + Math.PI / 6)
+      );
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    function drawElement(el) {
+      ctx.save();
+      ctx.strokeStyle = el.color;
+      ctx.fillStyle = el.color;
+      ctx.lineWidth = el.lineWidth;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      if (el.type === 'pen') {
+        if (el.points.length < 2) {
+          if (el.points.length === 1) {
+            ctx.beginPath();
+            ctx.arc(el.points[0].x, el.points[0].y, el.lineWidth / 2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+          return;
+        }
+        ctx.beginPath();
+        ctx.moveTo(el.points[0].x, el.points[0].y);
+        for (let i = 1; i < el.points.length; i++) {
+          ctx.lineTo(el.points[i].x, el.points[i].y);
+        }
+        ctx.stroke();
+      } else if (el.type === 'line') {
+        ctx.beginPath();
+        ctx.moveTo(el.x1, el.y1);
+        ctx.lineTo(el.x2, el.y2);
+        ctx.stroke();
+      } else if (el.type === 'arrow') {
+        drawArrow(el.x1, el.y1, el.x2, el.y2, el.lineWidth);
+      } else if (el.type === 'rect') {
+        ctx.strokeRect(el.x1, el.y1, el.x2 - el.x1, el.y2 - el.y1);
+      } else if (el.type === 'circle') {
+        const rx = Math.abs(el.x2 - el.x1) / 2;
+        const ry = Math.abs(el.y2 - el.y1) / 2;
+        const cx = (el.x1 + el.x2) / 2;
+        const cy = (el.y1 + el.y2) / 2;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (el.type === 'text') {
+        const fontSize = Math.max(16, el.lineWidth * 5);
+        ctx.font = `500 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+        ctx.textBaseline = 'top';
+        ctx.fillText(el.text, el.x, el.y);
+      }
+      ctx.restore();
+    }
+
+    function drawSelectionOverlays() {
+      if (tool !== 'select') return;
+
+      // Отрисовка рамки выделенных объектов
+      if (selectedIndices.size > 0) {
+        const b = getSelectionBounds();
+        if (b) {
+          ctx.save();
+          ctx.strokeStyle = '#3b82f6';
+          ctx.fillStyle = 'rgba(59, 130, 246, 0.08)';
+          ctx.lineWidth = 1.8 / camera.zoom;
+          ctx.setLineDash([6 / camera.zoom, 4 / camera.zoom]);
+          const w = b.maxX - b.minX;
+          const h = b.maxY - b.minY;
+          ctx.fillRect(b.minX, b.minY, w, h);
+          ctx.strokeRect(b.minX, b.minY, w, h);
+
+          // Угловые маркеры
+          ctx.setLineDash([]);
+          ctx.fillStyle = '#ffffff';
+          const hs = 6 / camera.zoom;
+          const corners = [
+            [b.minX, b.minY],
+            [b.maxX, b.minY],
+            [b.minX, b.maxY],
+            [b.maxX, b.maxY]
+          ];
+          corners.forEach(([cx, cy]) => {
+            ctx.fillRect(cx - hs / 2, cy - hs / 2, hs, hs);
+            ctx.strokeRect(cx - hs / 2, cy - hs / 2, hs, hs);
+          });
+          ctx.restore();
+        }
+      }
+
+      // Отрисовка прямоугольника выделения (лассо)
+      if (marqueeRect) {
+        ctx.save();
+        ctx.strokeStyle = '#2563eb';
+        ctx.fillStyle = 'rgba(37, 99, 235, 0.12)';
+        ctx.lineWidth = 1.5 / camera.zoom;
+        ctx.setLineDash([5 / camera.zoom, 3 / camera.zoom]);
+        const x = Math.min(marqueeRect.x1, marqueeRect.x2);
+        const y = Math.min(marqueeRect.y1, marqueeRect.y2);
+        const w = Math.abs(marqueeRect.x2 - marqueeRect.x1);
+        const h = Math.abs(marqueeRect.y2 - marqueeRect.y1);
+        ctx.fillRect(x, y, w, h);
+        ctx.strokeRect(x, y, w, h);
+        ctx.restore();
+      }
+    }
+
+    function scheduleRender() {
+      if (rafPending) return;
+      rafPending = true;
+      requestAnimationFrame(() => {
+        rafPending = false;
+        render();
+      });
+    }
+
+    function render() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const theme = THEMES[currentTheme] || THEMES.white;
+
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = theme.bg;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.restore();
+
+      ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.translate(camera.x, camera.y);
+      ctx.scale(camera.zoom, camera.zoom);
+
+      drawBackgroundPattern();
+
+      for (const el of elements) {
+        drawElement(el);
+      }
+      if (currentElement) {
+        drawElement(currentElement);
+      }
+
+      drawSelectionOverlays();
+      ctx.restore();
+
+      zoomLabel.textContent = Math.round(camera.zoom * 100) + '%';
+      updateSelectionBar();
+    }
+
+    function eraseAt(wx, wy) {
+      const radius = Math.max(14, lineWidth * 3) / camera.zoom;
+      const before = elements.length;
+      elements = elements.filter(el => !isPointInElement(wx, wy, el) && !(
+        el.type === 'pen' && el.points.some(p => Math.hypot(p.x - wx, p.y - wy) <= radius)
+      ));
+      if (elements.length !== before) {
+        clearSelection();
+        saveToStorage();
+      }
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      canvas.setPointerCapture(e.pointerId);
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (activePointers.size === 2) {
+        isDragging = false;
+        currentElement = null;
+        selectMode = 'none';
+        marqueeRect = null;
+        const pts = Array.from(activePointers.values());
+        lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        scheduleRender();
+        return;
+      }
+
+      if (textInput.style.display === 'block') {
+        commitText();
+        return;
+      }
+
+      activePointerId = e.pointerId;
+      const worldPos = screenToWorld(e.clientX, e.clientY);
+
+      if (tool === 'hand' || e.button === 1) {
+        isDragging = true;
+        dragStart = { x: e.clientX - camera.x, y: e.clientY - camera.y };
+        canvas.style.cursor = 'grabbing';
+        return;
+      }
+
+      // ЛОГИКА ИНСТРУМЕНТА «КУРСОР» (ВЫДЕЛЕНИЕ И ПЕРЕМЕЩЕНИЕ)
+      if (tool === 'select') {
+        isDragging = true;
+        selectStartWorld = worldPos;
+        selectLastWorld = worldPos;
+        selectionMoved = false;
+
+        // 1. Проверяем, попали ли внутрь уже существующей общей рамки выделения
+        const selBounds = getSelectionBounds();
+        if (
+          selBounds &&
+          worldPos.x >= selBounds.minX &&
+          worldPos.x <= selBounds.maxX &&
+          worldPos.y >= selBounds.minY &&
+          worldPos.y <= selBounds.maxY
+        ) {
+          selectMode = 'moving';
+          canvas.style.cursor = 'move';
+          scheduleRender();
+          return;
+        }
+
+        // 2. Ищем верхний элемент под курсором
+        let hitIdx = -1;
+        for (let i = elements.length - 1; i >= 0; i--) {
+          if (isPointInElement(worldPos.x, worldPos.y, elements[i])) {
+            hitIdx = i;
+            break;
+          }
+        }
+
+        if (hitIdx !== -1) {
+          if (!selectedIndices.has(hitIdx)) {
+            selectedIndices.clear();
+            selectedIndices.add(hitIdx);
+          }
+          selectMode = 'moving';
+          canvas.style.cursor = 'move';
+        } else {
+          // 3. Нажали на пустое место — начинаем выделение рамкой
+          selectedIndices.clear();
+          selectMode = 'marquee';
+          marqueeRect = { x1: worldPos.x, y1: worldPos.y, x2: worldPos.x, y2: worldPos.y };
+        }
+        scheduleRender();
+        return;
+      }
+
+      if (tool === 'text') {
+        textPos = worldPos;
+        textInput.style.left = e.clientX + 'px';
+        textInput.style.top = e.clientY + 'px';
+        textInput.style.color = color;
+        textInput.style.fontSize = Math.max(16, lineWidth * 5) + 'px';
+        textInput.value = '';
+        textInput.style.display = 'block';
+        setTimeout(() => textInput.focus(), 10);
+        return;
+      }
+
+      isDragging = true;
+
+      if (tool === 'eraser') {
+        eraseAt(worldPos.x, worldPos.y);
+        scheduleRender();
+        return;
+      }
+
+      if (tool === 'pen') {
+        currentElement = {
+          type: 'pen',
+          color,
+          lineWidth,
+          points: [worldPos]
+        };
+      } else {
+        currentElement = {
+          type: tool,
+          color,
+          lineWidth,
+          x1: worldPos.x,
+          y1: worldPos.y,
+          x2: worldPos.x,
+          y2: worldPos.y
+        };
+      }
+      scheduleRender();
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (activePointers.has(e.pointerId)) {
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      }
+
+      if (activePointers.size === 2) {
+        const pts = Array.from(activePointers.values());
+        const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        const midX = (pts[0].x + pts[1].x) / 2;
+        const midY = (pts[0].y + pts[1].y) / 2;
+
+        if (lastPinchDist && lastPinchDist > 0) {
+          const factor = dist / lastPinchDist;
+          applyZoom(factor, midX, midY);
+        }
+        lastPinchDist = dist;
+        return;
+      }
+
+      if (!isDragging || e.pointerId !== activePointerId) return;
+
+      if (tool === 'hand' || e.buttons === 4) {
+        camera.x = e.clientX - dragStart.x;
+        camera.y = e.clientY - dragStart.y;
+        scheduleRender();
+        return;
+      }
+
+      const worldPos = screenToWorld(e.clientX, e.clientY);
+
+      if (tool === 'select') {
+        if (selectMode === 'moving') {
+          const dx = worldPos.x - selectLastWorld.x;
+          const dy = worldPos.y - selectLastWorld.y;
+          if (dx !== 0 || dy !== 0) {
+            moveSelectedElements(dx, dy);
+            selectionMoved = true;
+            selectLastWorld = worldPos;
+            scheduleRender();
+          }
+        } else if (selectMode === 'marquee' && marqueeRect) {
+          marqueeRect.x2 = worldPos.x;
+          marqueeRect.y2 = worldPos.y;
+          scheduleRender();
+        }
+        return;
+      }
+
+      if (tool === 'eraser') {
+        eraseAt(worldPos.x, worldPos.y);
+        scheduleRender();
+        return;
+      }
+
+      if (!currentElement) return;
+
+      if (currentElement.type === 'pen') {
+        currentElement.points.push(worldPos);
+      } else {
+        currentElement.x2 = worldPos.x;
+        currentElement.y2 = worldPos.y;
+      }
+      scheduleRender();
+    });
+
+    function endPointer(e) {
+      activePointers.delete(e.pointerId);
+      if (activePointers.size < 2) {
+        lastPinchDist = null;
+      }
+
+      if (e.pointerId !== activePointerId) return;
+      activePointerId = null;
+
+      if (!isDragging) return;
+      isDragging = false;
+
+      if (tool === 'hand') {
+        canvas.style.cursor = 'grab';
+      } else if (tool === 'select') {
+        canvas.style.cursor = 'default';
+        if (selectMode === 'moving' && selectionMoved) {
+          saveToStorage();
+        } else if (selectMode === 'marquee' && marqueeRect) {
+          const rx1 = Math.min(marqueeRect.x1, marqueeRect.x2);
+          const rx2 = Math.max(marqueeRect.x1, marqueeRect.x2);
+          const ry1 = Math.min(marqueeRect.y1, marqueeRect.y2);
+          const ry2 = Math.max(marqueeRect.y1, marqueeRect.y2);
+
+          if (rx2 - rx1 > 4 || ry2 - ry1 > 4) {
+            selectedIndices.clear();
+            elements.forEach((el, idx) => {
+              const b = getElementBounds(el);
+              const intersects = !(b.maxX < rx1 || b.minX > rx2 || b.maxY < ry1 || b.minY > ry2);
+              if (intersects) selectedIndices.add(idx);
+            });
+          }
+          marqueeRect = null;
+        }
+        selectMode = 'none';
+        scheduleRender();
+        return;
+      }
+
+      if (currentElement) {
+        elements.push(currentElement);
+        currentElement = null;
+        saveToStorage();
+        scheduleRender();
+      }
+    }
+
+    window.addEventListener('pointerup', endPointer);
+    window.addEventListener('pointercancel', endPointer);
+
+    // Действия с выделенными объектами (удаление, дублирование, клавиша Delete)
+    function deleteSelectedElements() {
+      if (selectedIndices.size === 0) return;
+      elements = elements.filter((_, idx) => !selectedIndices.has(idx));
+      clearSelection();
+      saveToStorage();
+      render();
+    }
+
+    function duplicateSelectedElements() {
+      if (selectedIndices.size === 0) return;
+      const offset = 24 / camera.zoom;
+      const newSelection = new Set();
+      selectedIndices.forEach(idx => {
+        const orig = elements[idx];
+        if (!orig) return;
+        const copy = JSON.parse(JSON.stringify(orig));
+        if (copy.type === 'pen') {
+          copy.points.forEach(p => { p.x += offset; p.y += offset; });
+        } else if (copy.type === 'text') {
+          copy.x += offset;
+          copy.y += offset;
+        } else {
+          copy.x1 += offset;
+          copy.y1 += offset;
+          copy.x2 += offset;
+          copy.y2 += offset;
+        }
+        elements.push(copy);
+        newSelection.add(elements.length - 1);
+      });
+      selectedIndices = newSelection;
+      saveToStorage();
+      render();
+    }
+
+    document.getElementById('btn-delete-sel').addEventListener('click', deleteSelectedElements);
+    document.getElementById('btn-duplicate-sel').addEventListener('click', duplicateSelectedElements);
+
+    window.addEventListener('keydown', (e) => {
+      if (textInput.style.display === 'block') return;
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedIndices.size > 0) {
+        e.preventDefault();
+        deleteSelectedElements();
+      } else if (e.key === 'Escape' && selectedIndices.size > 0) {
+        clearSelection();
+        render();
+      }
+    });
+
+    function commitText() {
+      const val = textInput.value.trim();
+      if (val) {
+        elements.push({
+          type: 'text',
+          text: val,
+          x: textPos.x,
+          y: textPos.y,
+          color,
+          lineWidth
+        });
+        saveToStorage();
+      }
+      textInput.style.display = 'none';
+      textInput.value = '';
+      scheduleRender();
+    }
+
+    textInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        commitText();
+      } else if (e.key === 'Escape') {
+        textInput.style.display = 'none';
+        textInput.value = '';
+      }
+    });
+
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const zoomFactor = e.deltaY < 0 ? 1.1 : 0.9;
+      applyZoom(zoomFactor, e.clientX, e.clientY);
+    }, { passive: false });
+
+    function applyZoom(factor, cx, cy) {
+      const newZoom = Math.min(Math.max(camera.zoom * factor, 0.2), 5);
+      camera.x = cx - (cx - camera.x) * (newZoom / camera.zoom);
+      camera.y = cy - (cy - camera.y) * (newZoom / camera.zoom);
+      camera.zoom = newZoom;
+      scheduleRender();
+    }
+
+    function setTool(newTool) {
+      tool = newTool;
+      if (newTool !== 'select') {
+        clearSelection();
+      }
+      document.querySelectorAll('button[id^="tool-"]').forEach(b => b.classList.remove('active'));
+      const btn = document.getElementById('tool-' + newTool);
+      if (btn) btn.classList.add('active');
+
+      if (newTool === 'hand') {
+        canvas.style.cursor = 'grab';
+      } else if (newTool === 'select') {
+        canvas.style.cursor = 'default';
+      } else if (newTool === 'text') {
+        canvas.style.cursor = 'text';
+      } else {
+        canvas.style.cursor = 'crosshair';
+      }
+      render();
+    }
+
+    ['select', 'hand', 'pen', 'eraser', 'text', 'line', 'arrow', 'rect', 'circle'].forEach(t => {
+      document.getElementById('tool-' + t).addEventListener('click', () => setTool(t));
+    });
+
+    ['white', 'green', 'black'].forEach(theme => {
+      document.getElementById('theme-' + theme).addEventListener('click', () => applyTheme(theme));
+    });
+
+    VALID_SUBJECTS.forEach(subj => {
+      document.getElementById('subj-' + subj).addEventListener('click', () => applySubject(subj));
+    });
+
+    document.getElementById('btn-add-axes').addEventListener('click', () => {
+      const center = screenToWorld(window.innerWidth / 2, window.innerHeight / 2);
+      const span = 220 / camera.zoom;
+      const strokeCol = color;
+      const w = Math.max(2, lineWidth);
+
+      elements.push({
+        type: 'arrow',
+        color: strokeCol,
+        lineWidth: w,
+        x1: center.x - span,
+        y1: center.y,
+        x2: center.x + span,
+        y2: center.y
+      });
+      elements.push({
+        type: 'arrow',
+        color: strokeCol,
+        lineWidth: w,
+        x1: center.x,
+        y1: center.y + span,
+        x2: center.x,
+        y2: center.y - span
+      });
+      elements.push({
+        type: 'text',
+        text: 'X',
+        x: center.x + span - 14,
+        y: center.y + 8,
+        color: strokeCol,
+        lineWidth: 3
+      });
+      elements.push({
+        type: 'text',
+        text: 'Y',
+        x: center.x + 10,
+        y: center.y - span,
+        color: strokeCol,
+        lineWidth: 3
+      });
+
+      saveToStorage();
+      render();
+    });
+
+    colorPicker.addEventListener('input', (e) => {
+      setColor(e.target.value);
+    });
+
+    document.getElementById('size-picker').addEventListener('input', (e) => {
+      lineWidth = parseInt(e.target.value, 10);
+      if (selectedIndices.size > 0) {
+        selectedIndices.forEach(idx => {
+          if (elements[idx]) elements[idx].lineWidth = lineWidth;
+        });
+        saveToStorage();
+        render();
+      }
+    });
+
+    document.getElementById('btn-grid').addEventListener('click', () => {
+      showGrid = !showGrid;
+      updateGridButtonUI();
+      try {
+        localStorage.setItem('interactive_board_grid', String(showGrid));
+      } catch (e) {}
+      render();
+    });
+
+    document.getElementById('btn-undo').addEventListener('click', () => {
+      elements.pop();
+      clearSelection();
+      saveToStorage();
+      render();
+    });
+
+    document.getElementById('btn-clear').addEventListener('click', () => {
+      if (confirm('Очистить всю доску?')) {
+        elements = [];
+        clearSelection();
+        saveToStorage();
+        render();
+      }
+    });
+
+    document.getElementById('btn-save').addEventListener('click', () => {
+      clearSelection();
+      render();
+      const link = document.createElement('a');
+      link.download = 'board.png';
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    });
+
+    document.getElementById('btn-fullscreen').addEventListener('click', () => {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      } else {
+        document.exitFullscreen().catch(() => {});
+      }
+    });
+
+    document.getElementById('zoom-in').addEventListener('click', () => {
+      applyZoom(1.2, window.innerWidth / 2, window.innerHeight / 2);
+    });
+
+    document.getElementById('zoom-out').addEventListener('click', () => {
+      applyZoom(0.8, window.innerWidth / 2, window.innerHeight / 2);
+    });
+
+    document.getElementById('zoom-reset').addEventListener('click', () => {
+      camera = { x: 0, y: 0, zoom: 1 };
+      render();
+    });
+
+    window.addEventListener('resize', resizeCanvas);
+    loadFromStorage();
+    resizeCanvas();
+  </script>
+</body>
+</html>
